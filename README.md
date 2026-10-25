@@ -69,8 +69,32 @@ All endpoints take and return JSON. Authenticated endpoints need `Authorization:
 | POST | `/api/v1/auth/password/forgot` | – | `email` | `202` (always) |
 | POST | `/api/v1/auth/password/reset` | – | `email`, `code`, `password` | `204` (logs out all devices) |
 | GET  | `/api/v1/users/me` | ✓ | – | `200` user |
+| GET  | `/api/v1/posts?page=&page_size=` | – | – | `200` page of post summaries (newest first, 200-char `excerpt`) |
+| GET  | `/api/v1/posts/:id` | optional | – | `200` post with `rating_avg`, `rating_count`, `my_rating` |
+| POST | `/api/v1/posts` | admin | `title`, `content` | `201` post |
+| PATCH | `/api/v1/posts/:id` | admin | `title?`, `content?` | `200` post |
+| DELETE | `/api/v1/posts/:id` | admin | – | `204` (also deletes its comments and all their ratings) |
+| PUT | `/api/v1/posts/:id/rating` | ✓ | `value` (1–5) | `200` rating stats |
+| DELETE | `/api/v1/posts/:id/rating` | ✓ | – | `200` rating stats |
+| GET  | `/api/v1/posts/:id/comments?page=&page_size=` | optional | – | `200` page of comments (oldest first) |
+| POST | `/api/v1/posts/:id/comments` | ✓ | `content` (≤ 5000 chars) | `201` comment |
+| PATCH | `/api/v1/comments/:id` | author | `content` | `200` comment |
+| DELETE | `/api/v1/comments/:id` | author or admin | – | `204` |
+| PUT / DELETE | `/api/v1/comments/:id/rating` | ✓ | `value` (1–5) | `200` rating stats |
+| GET  | `/api/v1/kv/:key` | public keys: – / private: admin | – | `200` `{key, value, public, updated_at}` |
+| PUT  | `/api/v1/kv/:key` | admin | `value`, `public?` | `200` entry (upsert; omitting `public` keeps it) |
+| GET  | `/api/v1/kv` | admin | – | `200` `{items}` |
+
+"optional" auth means a token is used when sent (e.g. for `my_rating`); an invalid one is still rejected with `401`. Lists use `{"items": [...], "page", "page_size", "total"}` (`page_size` ≤ 100). Request bodies are capped at 1 MB.
 
 A session is `{"token": "...", "token_type": "Bearer", "user": {...}}`. Errors are `{"error": {"code": "...", "message": "..."}}` with codes such as `invalid_request`, `validation_failed`, `invalid_credentials`, `email_not_verified`, `username_taken`, `email_taken`, `already_verified`, `invalid_code`, `code_expired`, `too_many_attempts`, `rate_limited`, `unauthorized`, `forbidden`, `not_found`, `internal_error`.
+
+### Blog & key/value rules
+
+- **Post IDs:** new IDs come from the `posts_id_seq` sequence. It continues after the highest numeric legacy ID, which replaces the Python in-memory counter.
+- **Ratings:** one per user per post or comment (unique index). Rating again replaces the old value.
+- **Comments:** only the author can edit a comment; the author or an admin can delete it. Creating comments is rate-limited per user (`COMMENT_RATE_LIMIT_PER_MINUTE`, default 5).
+- **Key/value visibility:** a key is public or private. Private keys answer `404` to non-admins, the same as missing keys. The migration made the keys the frontend reads public (`about_me`, `cv`, `github`, `twitter`, `youtube`, `leetcode`, `codeforces`, `topcoder`). The legacy `email_template_*` rows stay private; templates are now built into the binary.
 
 ### Auth rules
 
@@ -109,6 +133,10 @@ New migration: `make migrate-new name=add_post_slug` (or `api migrate create add
 cmd/api/                 entrypoint
 internal/auth/           register, verify, login, tokens, codes, password reset
 internal/user/           user model, repository, /users endpoints
+internal/post/           posts
+internal/comment/        comments on posts
+internal/rating/         1-5 ratings of posts and comments, aggregates
+internal/kv/             key/value site content (generals table)
 internal/httpx/          JSON error format and binding helpers
 internal/ratelimit/      per-IP limiter
 internal/testutil/       throwaway-schema Postgres for integration tests
