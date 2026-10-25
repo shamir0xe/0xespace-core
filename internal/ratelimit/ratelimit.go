@@ -61,10 +61,15 @@ func (l *Limiter) Allow(key string) bool {
 	return v.limiter.AllowN(now, 1)
 }
 
-// Middleware rejects requests over the limit with 429.
+// Middleware rejects requests over the limit with 429, keyed by client IP.
 func (l *Limiter) Middleware() gin.HandlerFunc {
+	return l.MiddlewareBy(func(c *gin.Context) string { return c.ClientIP() })
+}
+
+// MiddlewareBy is like Middleware but keyed by key(c), e.g. the user ID.
+func (l *Limiter) MiddlewareBy(key func(*gin.Context) string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !l.Allow(c.ClientIP()) {
+		if !l.Allow(key(c)) {
 			c.Header("Retry-After", "60")
 			httpx.Abort(c, httpx.ErrRateLimited)
 			return
