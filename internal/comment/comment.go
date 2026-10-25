@@ -11,8 +11,8 @@ import (
 	"github.com/oklog/ulid/v2"
 	"gorm.io/gorm"
 
-	"github.com/shamir0xe/0xe-space-api/internal/rating"
-	"github.com/shamir0xe/0xe-space-api/internal/user"
+	"github.com/shamir0xe/0xespace-core/internal/rating"
+	"github.com/shamir0xe/0xespace-core/internal/user"
 )
 
 const maxContentRunes = 5000

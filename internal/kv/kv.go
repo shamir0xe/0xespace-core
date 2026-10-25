@@ -14,8 +14,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/shamir0xe/0xe-space-api/internal/httpx"
-	"github.com/shamir0xe/0xe-space-api/internal/user"
+	"github.com/shamir0xe/0xespace-core/internal/httpx"
+	"github.com/shamir0xe/0xespace-core/internal/user"
 )
 
 var (

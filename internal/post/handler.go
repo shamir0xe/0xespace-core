@@ -7,9 +7,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/shamir0xe/0xe-space-api/internal/httpx"
-	"github.com/shamir0xe/0xe-space-api/internal/rating"
-	"github.com/shamir0xe/0xe-space-api/internal/user"
+	"github.com/shamir0xe/0xespace-core/internal/httpx"
+	"github.com/shamir0xe/0xespace-core/internal/rating"
+	"github.com/shamir0xe/0xespace-core/internal/user"
 )
 
 type Handler struct {

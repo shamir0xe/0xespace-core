@@ -10,9 +10,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/shamir0xe/0xe-space-api/internal/comment"
-	"github.com/shamir0xe/0xe-space-api/internal/rating"
-	"github.com/shamir0xe/0xe-space-api/internal/user"
+	"github.com/shamir0xe/0xespace-core/internal/comment"
+	"github.com/shamir0xe/0xespace-core/internal/rating"
+	"github.com/shamir0xe/0xespace-core/internal/user"
 )
 
 const (

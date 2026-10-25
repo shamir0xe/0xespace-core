@@ -1,4 +1,4 @@
-# 0xe-space-api
+# 0xespace-core
 
 Go backend for [0xespace.com](https://0xespace.com). It replaces the Python `0xe-space-backend` and the `0xespace-backbone` mail service. It runs against the **same PostgreSQL database**, so existing users, passwords and posts keep working.
 
@@ -6,7 +6,7 @@ Stack: Go · gin · GORM (pgx) · goose · slog · go-mail · Docker (alpine)
 
 ## Quick start (Docker)
 
-PostgreSQL is a **standalone** compose project (`deploy/postgres`), so stopping or redeploying the API never touches the database. It owns the shared `0xe-space` Docker network, and the API stack joins it.
+PostgreSQL is a **standalone** compose project (`deploy/postgres`), so stopping or redeploying the API never touches the database. It owns the shared `0xespace` Docker network, and the API stack joins it.
 
 ```sh
 # 1. Database (once; it keeps running independently)
@@ -21,13 +21,13 @@ curl localhost:8080/readyz
 
 | Service  | URL                    | Started by   | Notes                                       |
 |----------|------------------------|--------------|---------------------------------------------|
-| postgres | 127.0.0.1:5432         | `make db-up` | Postgres 17, data in the `0xe-space-pgdata` volume |
+| postgres | 127.0.0.1:5432         | `make db-up` | Postgres 17, data in the `0xespace-pgdata` volume |
 | api      | http://localhost:8080  | `make up`    | `/healthz` (liveness), `/readyz` (DB check) |
 | mailpit  | http://localhost:8025  | `make up`    | catches every email sent in development     |
 
-The one-shot `migrate` service runs `api migrate up` before `api` starts. If Postgres isn't up, `make up` fails with `network 0xe-space declared as external, but could not be found`.
+The one-shot `migrate` service runs `api migrate up` before `api` starts. If Postgres isn't up, `make up` fails with `network 0xespace declared as external, but could not be found`.
 
-To use a Postgres that isn't on the `0xe-space` network (e.g. a managed DB), set `COMPOSE_DB_HOST` and `DB_PORT` in `.env`. The `0xe-space` network must still exist (`docker network create 0xe-space`).
+To use a Postgres that isn't on the `0xespace` network (e.g. a managed DB), set `COMPOSE_DB_HOST` and `DB_PORT` in `.env`. The `0xespace` network must still exist (`docker network create 0xespace`).
 
 ## Local development (without Docker for the API)
 
@@ -156,11 +156,11 @@ Each feature gets its own package (`internal/auth`, `internal/post`, …) contai
 Production keeps its existing `space-postgres` container (started outside compose). The API doesn't need it recreated. Attach the container to the shared network under the `postgres` alias; this needs no restart and doesn't touch data:
 
 ```sh
-docker network create 0xe-space
-docker network connect --alias postgres 0xe-space space-postgres
+docker network create 0xespace
+docker network connect --alias postgres 0xespace space-postgres
 ```
 
-The container keeps its other networks and its `127.0.0.1:5432` binding. The attachment survives restarts and is lost only if the container is recreated. Undo it with `docker network disconnect 0xe-space space-postgres`.
+The container keeps its other networks and its `127.0.0.1:5432` binding. The attachment survives restarts and is lost only if the container is recreated. Undo it with `docker network disconnect 0xespace space-postgres`.
 
 > **Do not run `make db-up` on the server.** `deploy/postgres` is for dev machines and fresh installs. On the server it would start a second, empty Postgres that conflicts on port 5432.
 

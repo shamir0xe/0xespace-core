@@ -1,13 +1,13 @@
 # Standalone PostgreSQL, managed independently of the API stack.
 #   cd deploy/postgres && cp .env.example .env && docker compose up -d
-# It owns the shared `0xe-space` network that the API stack joins.
+# It owns the shared `0xespace` network that the API stack joins.
 
-name: 0xe-space-postgres
+name: 0xespace-postgres
 
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: 0xe-space-postgres
+    container_name: 0xespace-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in deploy/postgres/.env}
@@ -28,8 +28,8 @@ services:
 
 volumes:
   pgdata:
-    name: 0xe-space-pgdata
+    name: 0xespace-pgdata
 
 networks:
   default:
-    name: 0xe-space
+    name: 0xespace

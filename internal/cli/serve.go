@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/shamir0xe/0xe-space-api/internal/mail"
-	"github.com/shamir0xe/0xe-space-api/internal/platform/database"
-	"github.com/shamir0xe/0xe-space-api/internal/server"
+	"github.com/shamir0xe/0xespace-core/internal/mail"
+	"github.com/shamir0xe/0xespace-core/internal/platform/database"
+	"github.com/shamir0xe/0xespace-core/internal/server"
 )
 
 func newServeCmd(a *app) *cobra.Command {

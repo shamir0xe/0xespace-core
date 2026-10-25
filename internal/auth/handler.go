@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/shamir0xe/0xe-space-api/internal/httpx"
-	"github.com/shamir0xe/0xe-space-api/internal/user"
+	"github.com/shamir0xe/0xespace-core/internal/httpx"
+	"github.com/shamir0xe/0xespace-core/internal/user"
 )
 
 const tokenIDKey = "auth_token_id" //nolint:gosec // gin context key, not a credential

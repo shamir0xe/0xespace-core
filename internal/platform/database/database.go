@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/shamir0xe/0xe-space-api/internal/config"
+	"github.com/shamir0xe/0xespace-core/internal/config"
 )
 
 func Open(ctx context.Context, cfg config.DB, log *slog.Logger) (*gorm.DB, error) {

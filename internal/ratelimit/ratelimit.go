@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 
-	"github.com/shamir0xe/0xe-space-api/internal/httpx"
+	"github.com/shamir0xe/0xespace-core/internal/httpx"
 )
 
 const sweepEvery = 5 * time.Minute

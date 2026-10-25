@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/shamir0xe/0xe-space-api/internal/testutil"
-	"github.com/shamir0xe/0xe-space-api/migrations"
+	"github.com/shamir0xe/0xespace-core/internal/testutil"
+	"github.com/shamir0xe/0xespace-core/migrations"
 )
 
 // Simulates production: data written by the Python backend exists before 00003.

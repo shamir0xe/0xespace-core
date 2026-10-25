@@ -1,4 +1,4 @@
-module github.com/shamir0xe/0xe-space-api
+module github.com/shamir0xe/0xespace-core
 
 go 1.26.0
 

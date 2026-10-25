@@ -11,16 +11,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/shamir0xe/0xe-space-api/internal/auth"
-	"github.com/shamir0xe/0xe-space-api/internal/comment"
-	"github.com/shamir0xe/0xe-space-api/internal/config"
-	"github.com/shamir0xe/0xe-space-api/internal/httpx"
-	"github.com/shamir0xe/0xe-space-api/internal/kv"
-	"github.com/shamir0xe/0xe-space-api/internal/mail"
-	"github.com/shamir0xe/0xe-space-api/internal/post"
-	"github.com/shamir0xe/0xe-space-api/internal/ratelimit"
-	"github.com/shamir0xe/0xe-space-api/internal/server/middleware"
-	"github.com/shamir0xe/0xe-space-api/internal/user"
+	"github.com/shamir0xe/0xespace-core/internal/auth"
+	"github.com/shamir0xe/0xespace-core/internal/comment"
+	"github.com/shamir0xe/0xespace-core/internal/config"
+	"github.com/shamir0xe/0xespace-core/internal/httpx"
+	"github.com/shamir0xe/0xespace-core/internal/kv"
+	"github.com/shamir0xe/0xespace-core/internal/mail"
+	"github.com/shamir0xe/0xespace-core/internal/post"
+	"github.com/shamir0xe/0xespace-core/internal/ratelimit"
+	"github.com/shamir0xe/0xespace-core/internal/server/middleware"
+	"github.com/shamir0xe/0xespace-core/internal/user"
 )
 
 type Deps struct {

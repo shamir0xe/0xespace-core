@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/shamir0xe/0xe-space-api/internal/mail"
+	"github.com/shamir0xe/0xespace-core/internal/mail"
 )
 
 func newMailCmd(a *app) *cobra.Command {

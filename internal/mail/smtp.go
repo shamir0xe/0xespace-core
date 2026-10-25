@@ -6,7 +6,7 @@ import (
 
 	gomail "github.com/wneessen/go-mail"
 
-	"github.com/shamir0xe/0xe-space-api/internal/config"
+	"github.com/shamir0xe/0xespace-core/internal/config"
 )
 
 type SMTPMailer struct {

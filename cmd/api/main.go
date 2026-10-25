@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/shamir0xe/0xe-space-api/internal/cli"
+	"github.com/shamir0xe/0xespace-core/internal/cli"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

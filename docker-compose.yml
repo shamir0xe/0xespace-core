@@ -8,7 +8,7 @@ x-api: &api
     context: .
     args:
       VERSION: ${VERSION:-dev}
-  image: 0xe-space-api:${VERSION:-dev}
+  image: 0xespace-core:${VERSION:-dev}
   env_file: .env
   environment:
     # Reach the standalone Postgres through the shared network by default.
@@ -44,5 +44,5 @@ services:
 
 networks:
   db:
-    name: 0xe-space
+    name: 0xespace
     external: true

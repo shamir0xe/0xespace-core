@@ -16,9 +16,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/shamir0xe/0xe-space-api/internal/config"
-	"github.com/shamir0xe/0xe-space-api/internal/mail"
-	"github.com/shamir0xe/0xe-space-api/internal/testutil"
+	"github.com/shamir0xe/0xespace-core/internal/config"
+	"github.com/shamir0xe/0xespace-core/internal/mail"
+	"github.com/shamir0xe/0xespace-core/internal/testutil"
 )
 
 type captureMailer struct {

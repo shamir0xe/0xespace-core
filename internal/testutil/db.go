@@ -14,7 +14,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/shamir0xe/0xe-space-api/migrations"
+	"github.com/shamir0xe/0xespace-core/migrations"
 )
 
 // DB returns a connection to a fresh, fully migrated schema that is dropped when

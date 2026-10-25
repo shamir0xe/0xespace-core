@@ -3,8 +3,8 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/shamir0xe/0xe-space-api/internal/platform/database"
-	"github.com/shamir0xe/0xe-space-api/migrations"
+	"github.com/shamir0xe/0xespace-core/internal/platform/database"
+	"github.com/shamir0xe/0xespace-core/migrations"
 )
 
 func newMigrateCmd(a *app) *cobra.Command {

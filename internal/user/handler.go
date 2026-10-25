@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/shamir0xe/0xe-space-api/internal/httpx"
+	"github.com/shamir0xe/0xespace-core/internal/httpx"
 )
 
 const currentUserKey = "current_user"

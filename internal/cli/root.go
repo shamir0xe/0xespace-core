@@ -7,9 +7,9 @@ import (
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 
-	"github.com/shamir0xe/0xe-space-api/internal/config"
-	"github.com/shamir0xe/0xe-space-api/internal/platform/database"
-	"github.com/shamir0xe/0xe-space-api/internal/platform/logger"
+	"github.com/shamir0xe/0xespace-core/internal/config"
+	"github.com/shamir0xe/0xespace-core/internal/platform/database"
+	"github.com/shamir0xe/0xespace-core/internal/platform/logger"
 )
 
 // app carries state shared by all commands. Config is loaded lazily so that
