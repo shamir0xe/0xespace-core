@@ -12,19 +12,34 @@ var templateFS embed.FS
 
 var templates = template.Must(template.ParseFS(templateFS, "templates/*.html"))
 
-type VerificationData struct {
+// CodeData fills templates/code.html, the email that carries a one-time code.
+type CodeData struct {
 	Username        string
 	Code            string
 	UserID          string
 	UnsubscribeHash string
 }
 
-func VerificationEmail(to string, data VerificationData) (Message, error) {
-	body, err := render("verification.html", data)
+type codeView struct {
+	CodeData
+	Title   string
+	Heading string
+}
+
+func VerificationEmail(to string, data CodeData) (Message, error) {
+	return codeEmail(to, "Verification Code", "Your verification code is:", data)
+}
+
+func PasswordResetEmail(to string, data CodeData) (Message, error) {
+	return codeEmail(to, "Password Reset Code", "Your password reset code is:", data)
+}
+
+func codeEmail(to, subject, heading string, data CodeData) (Message, error) {
+	body, err := render("code.html", codeView{CodeData: data, Title: subject, Heading: heading})
 	if err != nil {
 		return Message{}, err
 	}
-	return Message{To: to, Subject: "Verification Code", HTML: body}, nil
+	return Message{To: to, Subject: subject, HTML: body}, nil
 }
 
 func render(name string, data any) (string, error) {

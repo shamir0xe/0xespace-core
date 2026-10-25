@@ -26,7 +26,7 @@ func newMailCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			msg, err := mail.VerificationEmail(args[0], mail.VerificationData{
+			msg, err := mail.VerificationEmail(args[0], mail.CodeData{
 				Username: "test-user",
 				Code:     "12345",
 				UserID:   "test",
