@@ -9,10 +9,10 @@
 -- +goose StatementBegin
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'ratingable_types') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'ratingable_types' AND typnamespace = current_schema()::regnamespace) THEN
         CREATE TYPE ratingable_types AS ENUM ('post', 'comment');
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'verifiedby') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'verifiedby' AND typnamespace = current_schema()::regnamespace) THEN
         CREATE TYPE verifiedby AS ENUM ('EMAIL', 'PHONE');
     END IF;
 END
