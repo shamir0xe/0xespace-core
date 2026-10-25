@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: help run build test lint fmt tidy migrate-up migrate-status migrate-new db-up db-down db-logs up down logs
+.PHONY: help run build test test-integration lint fmt tidy migrate-up migrate-status migrate-new db-up db-down db-logs up down logs
 
 DB_COMPOSE := docker compose -f deploy/postgres/docker-compose.yml --env-file deploy/postgres/.env
 
@@ -13,8 +13,13 @@ run: ## Run the API locally (reads .env)
 build: ## Build the binary into ./bin
 	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o bin/api ./cmd/api
 
-test: ## Run tests with the race detector
-	go test -race -cover ./...
+test: ## Run unit tests (Postgres tests are skipped)
+	go test -race ./...
+
+test-integration: ## Run all tests incl. Postgres ones (needs `make db-up`)
+	set -a; . deploy/postgres/.env; set +a; \
+	TEST_DATABASE_URL="postgres://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:$${POSTGRES_PORT:-5432}/$$POSTGRES_DB?sslmode=disable" \
+	go test -race -count=1 ./...
 
 lint: ## Run golangci-lint
 	golangci-lint run
