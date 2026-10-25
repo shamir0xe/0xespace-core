@@ -20,6 +20,7 @@ type Config struct {
 	DB   DB
 	Log  Log
 	Mail Mail
+	Auth Auth
 }
 
 type HTTP struct {
@@ -79,6 +80,23 @@ type Mail struct {
 	SMTPTimeout time.Duration `env:"SMTP_TIMEOUT" envDefault:"10s"`
 }
 
+type Auth struct {
+	// A token expires after TokenIdleTTL without use, and TokenMaxTTL after login regardless.
+	TokenIdleTTL time.Duration `env:"AUTH_TOKEN_IDLE_TTL" envDefault:"3h"`
+	TokenMaxTTL  time.Duration `env:"AUTH_TOKEN_MAX_TTL" envDefault:"720h"`
+	// TokenTouchInterval limits how often a token's last-used time is written.
+	TokenTouchInterval time.Duration `env:"AUTH_TOKEN_TOUCH_INTERVAL" envDefault:"1m"`
+
+	CodeTTL            time.Duration `env:"AUTH_CODE_TTL" envDefault:"15m"`
+	CodeMaxAttempts    int           `env:"AUTH_CODE_MAX_ATTEMPTS" envDefault:"5"`
+	CodeResendCooldown time.Duration `env:"AUTH_CODE_RESEND_COOLDOWN" envDefault:"60s"`
+	CodeMaxPerHour     int           `env:"AUTH_CODE_MAX_PER_HOUR" envDefault:"5"`
+
+	// RateLimitPerMinute applies per client IP to every /auth endpoint.
+	RateLimitPerMinute int `env:"AUTH_RATE_LIMIT_PER_MINUTE" envDefault:"20"`
+	BcryptCost         int `env:"AUTH_BCRYPT_COST" envDefault:"12"`
+}
+
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -107,6 +125,12 @@ func (c Config) validate() error {
 	case "none", "starttls", "tls":
 	default:
 		return fmt.Errorf("SMTP_TLS must be \"none\", \"starttls\" or \"tls\", got %q", c.Mail.SMTPTLS)
+	}
+	if c.Auth.BcryptCost < 10 || c.Auth.BcryptCost > 15 {
+		return fmt.Errorf("AUTH_BCRYPT_COST must be between 10 and 15, got %d", c.Auth.BcryptCost)
+	}
+	if c.Auth.CodeMaxAttempts < 1 || c.Auth.CodeMaxPerHour < 1 || c.Auth.RateLimitPerMinute < 1 {
+		return fmt.Errorf("AUTH_CODE_MAX_ATTEMPTS, AUTH_CODE_MAX_PER_HOUR and AUTH_RATE_LIMIT_PER_MINUTE must be positive")
 	}
 	if c.IsProduction() && c.Mail.Driver == "log" {
 		return fmt.Errorf("MAIL_DRIVER=log is not allowed in production")
