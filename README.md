@@ -117,6 +117,28 @@ make test-integration   # everything, each test in its own throwaway schema
 
 All configuration comes from environment variables. See [`.env.example`](.env.example). In production, `MAIL_DRIVER` must be `smtp`.
 
+### Email (Resend)
+
+The VPS can't run a mail server, so email goes through [Resend](https://resend.com)'s SMTP relay using the built-in SMTP driver. No provider-specific code is needed, and switching providers only means changing these variables. Outbound port 587 must be open on the server (check with `nc -vz smtp.resend.com 587`).
+
+1. In Resend, add and verify the domain `0xespace.com`: add the SPF/DKIM DNS records it shows. Without this, mail is rejected or lands in spam.
+2. Create an API key with "Sending access".
+3. Set in the server's `.env`:
+
+```sh
+MAIL_DRIVER=smtp
+MAIL_FROM=0xespace <no-reply@0xespace.com>   # must be on the verified domain
+SMTP_HOST=smtp.resend.com
+SMTP_PORT=587
+SMTP_TLS=starttls
+SMTP_USERNAME=resend
+SMTP_PASSWORD=re_xxxxxxxx                    # the API key; keep it out of git
+```
+
+4. Check delivery: `docker compose run --rm api mail test you@example.com`.
+
+If the provider ever blocks SMTP, the alternative is an HTTPS API driver (port 443) next to the SMTP one in `internal/mail`.
+
 ## Database & migrations
 
 - Migrations live in `migrations/` as plain SQL and are embedded in the binary.
@@ -168,6 +190,6 @@ The container keeps its other networks and its `127.0.0.1:5432` binding. The att
 
 1. Back up the DB: `docker exec space-postgres pg_dump -U <user> -Fc <db> > backup-$(date +%F).dump`.
 2. In `.env`, set `APP_ENV=production` and `DB_USER` / `DB_PASSWORD` / `DB_NAME` to the real values.
-3. Set `MAIL_DRIVER=smtp` and `SMTP_*` to the mail server the old backbone used through the `mail` command.
+3. Configure mail via Resend (see [Email](#email-resend)).
 4. `make up`. The `migrate` service runs first and only adds the `goose_db_version` table.
 5. Check `curl localhost:8080/readyz`.
