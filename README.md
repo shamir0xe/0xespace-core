@@ -55,6 +55,40 @@ To add a command, create `internal/cli/<name>.go` with a `new<Name>Cmd(a *app)` 
 
 `make help` lists the Make targets (`test`, `lint`, `build`, `db-up`, `migrate-new name=...`, …).
 
+## API (v1)
+
+All endpoints take and return JSON. Authenticated endpoints need `Authorization: Bearer <token>`.
+
+| Method | Path | Auth | Body | Success |
+|--------|------|------|------|---------|
+| POST | `/api/v1/auth/register` | – | `username`, `email`, `password`, `name?` | `201` `{user, verification_email_sent}` |
+| POST | `/api/v1/auth/verify-email` | – | `login` (username or email), `code` | `200` session |
+| POST | `/api/v1/auth/resend-code` | – | `email` | `202` (always) |
+| POST | `/api/v1/auth/login` | – | `login` (username or email), `password` | `200` session |
+| POST | `/api/v1/auth/logout` | ✓ | – | `204` (revokes this token only) |
+| POST | `/api/v1/auth/password/forgot` | – | `email` | `202` (always) |
+| POST | `/api/v1/auth/password/reset` | – | `email`, `code`, `password` | `204` (logs out all devices) |
+| GET  | `/api/v1/users/me` | ✓ | – | `200` user |
+
+A session is `{"token": "...", "token_type": "Bearer", "user": {...}}`. Errors are `{"error": {"code": "...", "message": "..."}}` with codes such as `invalid_request`, `validation_failed`, `invalid_credentials`, `email_not_verified`, `username_taken`, `email_taken`, `already_verified`, `invalid_code`, `code_expired`, `too_many_attempts`, `rate_limited`, `unauthorized`, `forbidden`, `not_found`, `internal_error`.
+
+### Auth rules
+
+- **Passwords:** bcrypt (cost 12), 8–72 bytes. Hashes written by the Python backend verify unchanged.
+- **Tokens:** 32 random bytes. Only their SHA-256 is stored (`tokens.id`), one row per device. A token expires after `AUTH_TOKEN_IDLE_TTL` (3h) unused and `AUTH_TOKEN_MAX_TTL` (30d) after login. Its last-used time is written at most once a minute.
+- **Codes:** 6 digits from `crypto/rand`, valid 15 minutes, 5 wrong attempts per code. Only the latest code counts. At most one code per minute and 5 per hour per user and purpose. Email-verification and password-reset codes are separate.
+- **No user enumeration:** login returns the same error for an unknown user and a wrong password (with equal bcrypt work), and `resend-code` / `password/forgot` always answer `202`.
+- **Rate limit:** every `/auth` route is rate-limited per client IP (`AUTH_RATE_LIMIT_PER_MINUTE`, in-memory, single instance). Behind a reverse proxy, set `HTTP_TRUSTED_PROXIES` so the real client IP is used.
+- **Cutover:** tokens issued by the Python backend are plaintext and won't match. Users log in once again.
+
+## Testing
+
+```sh
+make test               # unit tests; Postgres tests are skipped
+make db-up
+make test-integration   # everything, each test in its own throwaway schema
+```
+
 ## Configuration
 
 All configuration comes from environment variables. See [`.env.example`](.env.example). In production, `MAIL_DRIVER` must be `smtp`.
@@ -73,6 +107,11 @@ New migration: `make migrate-new name=add_post_slug` (or `api migrate create add
 
 ```
 cmd/api/                 entrypoint
+internal/auth/           register, verify, login, tokens, codes, password reset
+internal/user/           user model, repository, /users endpoints
+internal/httpx/          JSON error format and binding helpers
+internal/ratelimit/      per-IP limiter
+internal/testutil/       throwaway-schema Postgres for integration tests
 internal/cli/            cobra commands (serve, migrate, mail, ...)
 internal/config/         env-based configuration
 internal/platform/       database, logger
