@@ -11,9 +11,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/shamir0xe/0xe-space-api/internal/auth"
 	"github.com/shamir0xe/0xe-space-api/internal/config"
+	"github.com/shamir0xe/0xe-space-api/internal/httpx"
 	"github.com/shamir0xe/0xe-space-api/internal/mail"
+	"github.com/shamir0xe/0xe-space-api/internal/ratelimit"
 	"github.com/shamir0xe/0xe-space-api/internal/server/middleware"
+	"github.com/shamir0xe/0xe-space-api/internal/user"
 )
 
 type Deps struct {
@@ -51,9 +55,18 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 	r.GET("/readyz", readiness(d.DB))
+	r.NoRoute(func(c *gin.Context) { httpx.Abort(c, httpx.ErrNotFound) })
 
-	// Feature routes (auth, users, posts, kv) are registered here in later phases.
-	_ = r.Group("/api/v1")
+	authSvc, err := auth.NewService(d.DB, d.Mailer, d.Config.Auth, d.Log)
+	if err != nil {
+		return nil, err
+	}
+	authHandler := auth.NewHandler(authSvc)
+	authLimit := ratelimit.PerMinute(d.Config.Auth.RateLimitPerMinute).Middleware()
+
+	v1 := r.Group("/api/v1")
+	authHandler.Register(v1, authLimit)
+	user.NewHandler().Register(v1, authHandler.RequireAuth())
 
 	return r, nil
 }
