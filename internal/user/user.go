@@ -143,3 +143,14 @@ func (r *Repository) exists(ctx context.Context, query string, args ...any) (boo
 	err := r.db.WithContext(ctx).Model(&User{}).Where(query, args...).Limit(1).Count(&n).Error
 	return n > 0, err
 }
+
+// Author is the public byline attached to posts and comments.
+type Author struct {
+	ID       string  `json:"id"`
+	Username string  `json:"username"`
+	Name     *string `json:"name"`
+}
+
+func (u *User) Author() Author {
+	return Author{ID: u.ID, Username: u.Username, Name: u.Name}
+}

@@ -165,6 +165,20 @@ func (h *Handler) RequireAuth() gin.HandlerFunc {
 	}
 }
 
+// OptionalAuth identifies the user when an Authorization header is sent and lets
+// anonymous requests through. An invalid or expired token is still rejected, so
+// clients notice they were logged out.
+func (h *Handler) OptionalAuth() gin.HandlerFunc {
+	required := h.RequireAuth()
+	return func(c *gin.Context) {
+		if c.GetHeader("Authorization") == "" {
+			c.Next()
+			return
+		}
+		required(c)
+	}
+}
+
 // RequireAdmin must run after RequireAuth.
 func RequireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
