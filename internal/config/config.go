@@ -21,6 +21,7 @@ type Config struct {
 	Log  Log
 	Mail Mail
 	Auth Auth
+	Blog Blog
 }
 
 type HTTP struct {
@@ -97,6 +98,11 @@ type Auth struct {
 	BcryptCost         int `env:"AUTH_BCRYPT_COST" envDefault:"12"`
 }
 
+type Blog struct {
+	// CommentRateLimitPerMinute applies per user to creating comments.
+	CommentRateLimitPerMinute int `env:"COMMENT_RATE_LIMIT_PER_MINUTE" envDefault:"5"`
+}
+
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -129,8 +135,8 @@ func (c Config) validate() error {
 	if c.Auth.BcryptCost < 10 || c.Auth.BcryptCost > 15 {
 		return fmt.Errorf("AUTH_BCRYPT_COST must be between 10 and 15, got %d", c.Auth.BcryptCost)
 	}
-	if c.Auth.CodeMaxAttempts < 1 || c.Auth.CodeMaxPerHour < 1 || c.Auth.RateLimitPerMinute < 1 {
-		return fmt.Errorf("AUTH_CODE_MAX_ATTEMPTS, AUTH_CODE_MAX_PER_HOUR and AUTH_RATE_LIMIT_PER_MINUTE must be positive")
+	if c.Auth.CodeMaxAttempts < 1 || c.Auth.CodeMaxPerHour < 1 || c.Auth.RateLimitPerMinute < 1 || c.Blog.CommentRateLimitPerMinute < 1 {
+		return fmt.Errorf("AUTH_CODE_MAX_ATTEMPTS, AUTH_CODE_MAX_PER_HOUR, AUTH_RATE_LIMIT_PER_MINUTE and COMMENT_RATE_LIMIT_PER_MINUTE must be positive")
 	}
 	if c.IsProduction() && c.Mail.Driver == "log" {
 		return fmt.Errorf("MAIL_DRIVER=log is not allowed in production")
