@@ -1,0 +1,48 @@
+# API stack: one-shot migrations + API + Mailpit.
+# PostgreSQL runs separately (deploy/postgres); start it first with `make db-up`.
+#   cp .env.example .env && docker compose up --build
+# API: http://localhost:8080   Mailpit inbox: http://localhost:8025
+
+x-api: &api
+  build:
+    context: .
+    args:
+      VERSION: ${VERSION:-dev}
+  image: 0xe-space-api:${VERSION:-dev}
+  env_file: .env
+  environment:
+    # Reach the standalone Postgres through the shared network by default.
+    DB_HOST: ${COMPOSE_DB_HOST:-postgres}
+    SMTP_HOST: mailpit
+    SMTP_PORT: "1025"
+    SMTP_TLS: none
+  networks: [default, db]
+
+services:
+  migrate:
+    <<: *api
+    command: ["migrate", "up"]
+    restart: "no"
+
+  api:
+    <<: *api
+    command: ["serve"]
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+
+networks:
+  db:
+    name: 0xe-space
+    external: true
