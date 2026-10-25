@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/shamir0xe/0xe-space-api/internal/httpx"
 )
 
 const (
@@ -70,8 +72,16 @@ func Recovery(log *slog.Logger) gin.HandlerFunc {
 			slog.String("request_id", GetRequestID(c)),
 			slog.Any("panic", err),
 		)
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		httpx.Abort(c, httpx.ErrInternal)
 	})
+}
+
+// MaxBodyBytes rejects request bodies larger than n bytes.
+func MaxBodyBytes(n int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, n)
+		c.Next()
+	}
 }
 
 func newID() string {

@@ -12,9 +12,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/shamir0xe/0xe-space-api/internal/auth"
+	"github.com/shamir0xe/0xe-space-api/internal/comment"
 	"github.com/shamir0xe/0xe-space-api/internal/config"
 	"github.com/shamir0xe/0xe-space-api/internal/httpx"
+	"github.com/shamir0xe/0xe-space-api/internal/kv"
 	"github.com/shamir0xe/0xe-space-api/internal/mail"
+	"github.com/shamir0xe/0xe-space-api/internal/post"
 	"github.com/shamir0xe/0xe-space-api/internal/ratelimit"
 	"github.com/shamir0xe/0xe-space-api/internal/server/middleware"
 	"github.com/shamir0xe/0xe-space-api/internal/user"
@@ -26,6 +29,9 @@ type Deps struct {
 	DB     *gorm.DB
 	Mailer mail.Mailer
 }
+
+// maxBodyBytes caps request bodies; the largest legitimate one is a 256 KB post.
+const maxBodyBytes = 1 << 20
 
 func NewRouter(d Deps) (*gin.Engine, error) {
 	if d.Config.IsProduction() {
@@ -40,6 +46,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		middleware.RequestID(),
 		middleware.Logger(d.Log),
 		middleware.Recovery(d.Log),
+		middleware.MaxBodyBytes(maxBodyBytes),
 	)
 	if origins := d.Config.HTTP.CORSAllowedOrigins; len(origins) > 0 {
 		r.Use(cors.New(cors.Config{
@@ -64,9 +71,22 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	authHandler := auth.NewHandler(authSvc)
 	authLimit := ratelimit.PerMinute(d.Config.Auth.RateLimitPerMinute).Middleware()
 
+	requireAuth := authHandler.RequireAuth()
+	optionalAuth := authHandler.OptionalAuth()
+	requireAdmin := auth.RequireAdmin()
+	commentLimit := ratelimit.PerMinute(d.Config.Blog.CommentRateLimitPerMinute).
+		MiddlewareBy(func(c *gin.Context) string { return user.Current(c).ID })
+
 	v1 := r.Group("/api/v1")
 	authHandler.Register(v1, authLimit)
-	user.NewHandler().Register(v1, authHandler.RequireAuth())
+	user.NewHandler().Register(v1, requireAuth)
+
+	posts := post.NewHandler(d.DB)
+	posts.Register(v1, post.Middlewares{Auth: requireAuth, OptionalAuth: optionalAuth, Admin: requireAdmin})
+	comment.NewHandler(d.DB, posts.Exists()).Register(v1, comment.Middlewares{
+		Auth: requireAuth, OptionalAuth: optionalAuth, CreateLimit: commentLimit,
+	})
+	kv.NewHandler(d.DB).Register(v1, kv.Middlewares{Auth: requireAuth, OptionalAuth: optionalAuth, Admin: requireAdmin})
 
 	return r, nil
 }

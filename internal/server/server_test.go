@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"github.com/shamir0xe/0xe-space-api/internal/config"
 	"github.com/shamir0xe/0xe-space-api/internal/mail"
@@ -47,6 +48,12 @@ func (m *captureMailer) code(t *testing.T) string {
 
 func newTestRouter(t *testing.T, rateLimit int) (*gin.Engine, *captureMailer) {
 	t.Helper()
+	r, m, _ := newTestEnv(t, rateLimit, 100)
+	return r, m
+}
+
+func newTestEnv(t *testing.T, rateLimit, commentLimit int) (*gin.Engine, *captureMailer, *gorm.DB) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	m := &captureMailer{}
 	cfg := config.Config{
@@ -56,17 +63,19 @@ func newTestRouter(t *testing.T, rateLimit int) (*gin.Engine, *captureMailer) {
 			CodeTTL: 15 * time.Minute, CodeMaxAttempts: 5, CodeResendCooldown: time.Minute, CodeMaxPerHour: 5,
 			RateLimitPerMinute: rateLimit, BcryptCost: 4,
 		},
+		Blog: config.Blog{CommentRateLimitPerMinute: commentLimit},
 	}
+	db := testutil.DB(t)
 	r, err := NewRouter(Deps{
 		Config: cfg,
 		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
-		DB:     testutil.DB(t),
+		DB:     db,
 		Mailer: m,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r, m
+	return r, m, db
 }
 
 type response struct {
