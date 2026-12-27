@@ -133,6 +133,10 @@ SMTP_PORT=587
 SMTP_TLS=starttls
 SMTP_USERNAME=resend
 SMTP_PASSWORD=re_xxxxxxxx                    # the API key; keep it out of git
+# docker compose points SMTP_HOST/PORT/TLS at Mailpit unless these are set:
+COMPOSE_SMTP_HOST=smtp.resend.com
+COMPOSE_SMTP_PORT=587
+COMPOSE_SMTP_TLS=starttls
 ```
 
 4. Check delivery: `docker compose run --rm api mail test you@example.com`.

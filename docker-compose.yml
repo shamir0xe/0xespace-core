@@ -13,9 +13,10 @@ x-api: &api
   environment:
     # Reach the standalone Postgres through the shared network by default.
     DB_HOST: ${COMPOSE_DB_HOST:-postgres}
-    SMTP_HOST: mailpit
-    SMTP_PORT: "1025"
-    SMTP_TLS: none
+    # Mailpit by default; set COMPOSE_SMTP_* in .env to use a real relay (see README).
+    SMTP_HOST: ${COMPOSE_SMTP_HOST:-mailpit}
+    SMTP_PORT: ${COMPOSE_SMTP_PORT:-1025}
+    SMTP_TLS: ${COMPOSE_SMTP_TLS:-none}
   networks: [default, db]
 
 services:
