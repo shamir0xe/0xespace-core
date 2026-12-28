@@ -84,6 +84,20 @@ All endpoints take and return JSON. Authenticated endpoints need `Authorization:
 | GET  | `/api/v1/kv/:key` | public keys: – / private: admin | – | `200` `{key, value, public, updated_at}` |
 | PUT  | `/api/v1/kv/:key` | admin | `value`, `public?` | `200` entry (upsert; omitting `public` keeps it) |
 | GET  | `/api/v1/kv` | admin | – | `200` `{items}` |
+| GET  | `/api/v1/lobbies?page=&page_size=&mine=` | optional | – | `200` page of lobbies: open public ones plus yours (`mine=true`: only yours), most recently active first, with `role` and `unread` |
+| POST | `/api/v1/lobbies` | ✓ | `name`, `is_private?` | `201` lobby (you own it and are its first member) |
+| GET  | `/api/v1/lobbies/unread` | ✓ | – | `200` `{items: [{name, unread}], total}` |
+| GET  | `/api/v1/lobbies/events` | ✓ | – | SSE stream of your notifications: `message`, `invited`, `closed` |
+| GET  | `/api/v1/lobbies/:name` | optional | – | `200` lobby |
+| POST | `/api/v1/lobbies/:name/join` | ✓ | – | `200` lobby (public, open lobbies only) |
+| POST | `/api/v1/lobbies/:name/leave` | member | – | `204` (not the owner) |
+| POST | `/api/v1/lobbies/:name/invites` | owner or admin | `username` | `200` (private, open lobbies only) |
+| POST | `/api/v1/lobbies/:name/close` | owner or admin | – | `200` lobby (permanent) |
+| GET  | `/api/v1/lobbies/:name/members?page=&page_size=` | optional | – | `200` page of members (owner first) |
+| GET  | `/api/v1/lobbies/:name/messages?before=&after=&limit=` | optional | – | `200` `{items, has_more}`, oldest first; see below |
+| POST | `/api/v1/lobbies/:name/messages` | member | `content` (≤ 2000 chars) | `201` message |
+| POST | `/api/v1/lobbies/:name/read` | member | `message_id?` | `204` (marks read up to it, or everything) |
+| GET  | `/api/v1/lobbies/:name/events` | optional | – | SSE stream of the lobby: `message`, `closed` |
 
 "optional" auth means a token is used when sent (e.g. for `my_rating`); an invalid one is still rejected with `401`. Lists use `{"items": [...], "page", "page_size", "total"}` (`page_size` ≤ 100). Request bodies are capped at 1 MB.
 
@@ -95,6 +109,17 @@ A session is `{"token": "...", "token_type": "Bearer", "user": {...}}`. Errors a
 - **Ratings:** one per user per post or comment (unique index). Rating again replaces the old value.
 - **Comments:** only the author can edit a comment; the author or an admin can delete it. Creating comments is rate-limited per user (`COMMENT_RATE_LIMIT_PER_MINUTE`, default 5).
 - **Key/value visibility:** a key is public or private. Private keys answer `404` to non-admins, the same as missing keys. The migration made the keys the frontend reads public (`about_me`, `cv`, `github`, `twitter`, `youtube`, `leetcode`, `codeforces`, `topcoder`). The legacy `email_template_*` rows stay private; templates are now built into the binary.
+
+### Lobby rules
+
+- **Names** are 3–32 lowercase letters, digits or dashes and unique forever (closed lobbies keep theirs). They are the lobby's handle in every path.
+- **Limit:** a user owns at most 5 open lobbies; closing one frees a slot. Closing is permanent: nobody can post or join afterwards, but members can still read.
+- **Visibility:** public lobbies can be read by anyone and written by members (anyone logged in can join). Private lobbies answer `404` to everyone but their members and admins; the owner or an admin invites users by username, which adds them at once.
+- **The owner** can't leave; they close the lobby instead.
+- **Unread:** each member has a read marker. Messages from others after it are unread. Joining starts with the history read; an invite leaves it unread. Posting marks everything up to your message as read. Lists sort by `last_activity_at`, the time of the latest message (or of creation).
+- **Messages** are paginated by cursor, since new messages would shift page numbers: without parameters you get the newest `limit` (default 50, max 100) and `has_more` says whether older ones exist; `before=<id>` pages back from there; `after=<id>` returns what followed it (`has_more`: newer ones exist). Ids are ULIDs, so they sort by time. Posting is rate-limited per user (`LOBBY_MESSAGE_RATE_LIMIT_PER_MINUTE`, default 30).
+- **Event streams** are [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) (`event: <name>` + JSON `data:`), opened with the usual `Authorization` header (browsers read them with `fetch`, since `EventSource` can't send headers). They start with a `ready` event and send a `: ping` comment every 25 s. Clients reconnect when a stream ends and fetch what they missed with `after=`. Events are kept in memory, which is fine while the API runs as a single instance.
+- **nginx:** the API sends `X-Accel-Buffering: no`, so events aren't buffered. Idle streams stay open thanks to the pings, as long as `proxy_read_timeout` is above 25 s (the default is 60 s). With HTTP/1.1 to the upstream (`proxy_http_version 1.1;` and `proxy_set_header Connection "";`), nginx can also reuse connections.
 
 ### Auth rules
 
@@ -163,6 +188,7 @@ internal/post/           posts
 internal/comment/        comments on posts
 internal/rating/         1-5 ratings of posts and comments, aggregates
 internal/kv/             key/value site content (generals table)
+internal/lobby/          lobbies, members, messages, SSE hub
 internal/httpx/          JSON error format and binding helpers
 internal/ratelimit/      per-IP limiter
 internal/testutil/       throwaway-schema Postgres for integration tests

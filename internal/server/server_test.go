@@ -63,7 +63,8 @@ func newTestEnv(t *testing.T, rateLimit, commentLimit int) (*gin.Engine, *captur
 			CodeTTL: 15 * time.Minute, CodeMaxAttempts: 5, CodeResendCooldown: time.Minute, CodeMaxPerHour: 5,
 			RateLimitPerMinute: rateLimit, BcryptCost: 4,
 		},
-		Blog: config.Blog{CommentRateLimitPerMinute: commentLimit},
+		Blog:  config.Blog{CommentRateLimitPerMinute: commentLimit},
+		Lobby: config.Lobby{MessageRateLimitPerMinute: 1000},
 	}
 	db := testutil.DB(t)
 	r, err := NewRouter(Deps{

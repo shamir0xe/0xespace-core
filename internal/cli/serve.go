@@ -42,7 +42,7 @@ func runServe(ctx context.Context, a *app) error {
 		return err
 	}
 
-	router, err := server.NewRouter(server.Deps{Config: cfg, Log: log, DB: db, Mailer: mailer})
+	router, err := server.NewRouter(server.Deps{Config: cfg, Log: log, DB: db, Mailer: mailer, Done: ctx.Done()})
 	if err != nil {
 		return err
 	}

@@ -15,13 +15,14 @@ const (
 )
 
 type Config struct {
-	Env  string `env:"APP_ENV" envDefault:"development"`
-	HTTP HTTP
-	DB   DB
-	Log  Log
-	Mail Mail
-	Auth Auth
-	Blog Blog
+	Env   string `env:"APP_ENV" envDefault:"development"`
+	HTTP  HTTP
+	DB    DB
+	Log   Log
+	Mail  Mail
+	Auth  Auth
+	Blog  Blog
+	Lobby Lobby
 }
 
 type HTTP struct {
@@ -101,6 +102,11 @@ type Auth struct {
 type Blog struct {
 	// CommentRateLimitPerMinute applies per user to creating comments.
 	CommentRateLimitPerMinute int `env:"COMMENT_RATE_LIMIT_PER_MINUTE" envDefault:"5"`
+}
+
+type Lobby struct {
+	// MessageRateLimitPerMinute applies per user to posting lobby messages.
+	MessageRateLimitPerMinute int `env:"LOBBY_MESSAGE_RATE_LIMIT_PER_MINUTE" envDefault:"30"`
 }
 
 func Load() (Config, error) {

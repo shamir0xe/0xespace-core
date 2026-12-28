@@ -16,6 +16,7 @@ import (
 	"github.com/shamir0xe/0xespace-core/internal/config"
 	"github.com/shamir0xe/0xespace-core/internal/httpx"
 	"github.com/shamir0xe/0xespace-core/internal/kv"
+	"github.com/shamir0xe/0xespace-core/internal/lobby"
 	"github.com/shamir0xe/0xespace-core/internal/mail"
 	"github.com/shamir0xe/0xespace-core/internal/post"
 	"github.com/shamir0xe/0xespace-core/internal/ratelimit"
@@ -28,6 +29,8 @@ type Deps struct {
 	Log    *slog.Logger
 	DB     *gorm.DB
 	Mailer mail.Mailer
+	// Done is closed when the server shuts down; it ends the open event streams.
+	Done <-chan struct{}
 }
 
 // maxBodyBytes caps request bodies; the largest legitimate one is a 256 KB post.
@@ -87,6 +90,19 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		Auth: requireAuth, OptionalAuth: optionalAuth, CreateLimit: commentLimit,
 	})
 	kv.NewHandler(d.DB).Register(v1, kv.Middlewares{Auth: requireAuth, OptionalAuth: optionalAuth, Admin: requireAdmin})
+
+	hub := lobby.NewHub()
+	if d.Done != nil {
+		go func() {
+			<-d.Done
+			hub.Close()
+		}()
+	}
+	messageLimit := ratelimit.PerMinute(d.Config.Lobby.MessageRateLimitPerMinute).
+		MiddlewareBy(func(c *gin.Context) string { return user.Current(c).ID })
+	lobby.NewHandler(d.DB, hub).Register(v1, lobby.Middlewares{
+		Auth: requireAuth, OptionalAuth: optionalAuth, MessageLimit: messageLimit,
+	})
 
 	return r, nil
 }
