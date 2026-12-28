@@ -126,7 +126,7 @@ func (r *Repository) Exists(ctx context.Context, id string) (bool, error) {
 	return n > 0, err
 }
 
-// List returns a page of posts, newest first, with Content cut to an excerpt.
+// List returns a page of posts, most recently updated first, with Content cut to an excerpt.
 func (r *Repository) List(ctx context.Context, offset, limit int) ([]Post, int64, error) {
 	var total int64
 	if err := r.db.WithContext(ctx).Model(&Post{}).Count(&total).Error; err != nil {
@@ -135,7 +135,7 @@ func (r *Repository) List(ctx context.Context, offset, limit int) ([]Post, int64
 	var items []Post
 	err := r.db.WithContext(ctx).
 		Select("id, user_id, title, left(content, ?) AS content, created_at, updated_at", excerptRunes).
-		Preload("Author").Order("created_at DESC, id DESC").Offset(offset).Limit(limit).
+		Preload("Author").Order("updated_at DESC, id DESC").Offset(offset).Limit(limit).
 		Find(&items).Error
 	return items, total, err
 }

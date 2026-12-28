@@ -69,7 +69,7 @@ All endpoints take and return JSON. Authenticated endpoints need `Authorization:
 | POST | `/api/v1/auth/password/forgot` | – | `email` | `202` (always) |
 | POST | `/api/v1/auth/password/reset` | – | `email`, `code`, `password` | `204` (logs out all devices) |
 | GET  | `/api/v1/users/me` | ✓ | – | `200` user |
-| GET  | `/api/v1/posts?page=&page_size=` | – | – | `200` page of post summaries (newest first, 200-char `excerpt`) |
+| GET  | `/api/v1/posts?page=&page_size=` | – | – | `200` page of post summaries (most recently updated first, 200-char `excerpt`) |
 | GET  | `/api/v1/posts/:id` | optional | – | `200` post with `rating_avg`, `rating_count`, `my_rating` |
 | POST | `/api/v1/posts` | admin | `title`, `content` | `201` post |
 | PATCH | `/api/v1/posts/:id` | admin | `title?`, `content?` | `200` post |
