@@ -11,6 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/shamir0xe/0xespace-core/internal/ai"
+	"github.com/shamir0xe/0xespace-core/internal/ai/openrouter"
 	"github.com/shamir0xe/0xespace-core/internal/auth"
 	"github.com/shamir0xe/0xespace-core/internal/comment"
 	"github.com/shamir0xe/0xespace-core/internal/config"
@@ -31,6 +33,16 @@ type Deps struct {
 	Mailer mail.Mailer
 	// Done is closed when the server shuts down; it ends the open event streams.
 	Done <-chan struct{}
+	// AI answers the "ai" command; nil builds it from Config.AI (tests pass a fake).
+	AI ai.Provider
+}
+
+// newAIProvider returns the configured provider, or nil without an API key.
+func newAIProvider(c config.AI) ai.Provider {
+	if c.OpenRouterAPIKey == "" {
+		return nil
+	}
+	return openrouter.New(c.OpenRouterAPIKey, c.OpenRouterBaseURL, c.Timeout)
 }
 
 // maxBodyBytes caps request bodies; the largest legitimate one is a 256 KB post.
@@ -103,6 +115,20 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	lobby.NewHandler(d.DB, hub).Register(v1, lobby.Middlewares{
 		Auth: requireAuth, OptionalAuth: optionalAuth, MessageLimit: messageLimit,
 	})
+
+	provider := d.AI
+	if provider == nil {
+		provider = newAIProvider(d.Config.AI)
+	}
+	aiLimit := ratelimit.PerMinute(d.Config.AI.RateLimitPerMinute).
+		MiddlewareBy(func(c *gin.Context) string { return user.Current(c).ID })
+	ai.NewHandler(d.DB, provider, auth.TokenID, ai.Options{
+		Model:             d.Config.AI.Model,
+		MaxTokens:         d.Config.AI.MaxTokens,
+		HistoryMessages:   d.Config.AI.HistoryMessages,
+		MaxCostPerUserUSD: d.Config.AI.MaxCostPerUserUSD,
+		Timeout:           d.Config.AI.Timeout,
+	}).Register(v1, ai.Middlewares{Auth: requireAuth, ChatLimit: aiLimit})
 
 	return r, nil
 }

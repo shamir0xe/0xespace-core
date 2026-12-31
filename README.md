@@ -98,6 +98,8 @@ All endpoints take and return JSON. Authenticated endpoints need `Authorization:
 | POST | `/api/v1/lobbies/:name/messages` | member | `content` (≤ 2000 chars) | `201` message |
 | POST | `/api/v1/lobbies/:name/read` | member | `message_id?` | `204` (marks read up to it, or everything) |
 | GET  | `/api/v1/lobbies/:name/events` | optional | – | SSE stream of the lobby: `message`, `closed` |
+| POST | `/api/v1/ai/chat` | user | `message` (≤ 2000 chars) | `200` `{reply, model, cost_usd, usage}`; see below |
+| GET  | `/api/v1/ai/usage` | user | – | `200` `{session: {requests, prompt_tokens, completion_tokens, cost_usd}, total_cost_usd, limit_usd}` |
 
 "optional" auth means a token is used when sent (e.g. for `my_rating`); an invalid one is still rejected with `401`. Lists use `{"items": [...], "page", "page_size", "total"}` (`page_size` ≤ 100). Request bodies are capped at 1 MB.
 
@@ -120,6 +122,15 @@ A session is `{"token": "...", "token_type": "Bearer", "user": {...}}`. Errors a
 - **Messages** are paginated by cursor, since new messages would shift page numbers: without parameters you get the newest `limit` (default 50, max 100) and `has_more` says whether older ones exist; `before=<id>` pages back from there; `after=<id>` returns what followed it (`has_more`: newer ones exist). Ids are ULIDs, so they sort by time. Posting is rate-limited per user (`LOBBY_MESSAGE_RATE_LIMIT_PER_MINUTE`, default 30).
 - **Event streams** are [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) (`event: <name>` + JSON `data:`), opened with the usual `Authorization` header (browsers read them with `fetch`, since `EventSource` can't send headers). They start with a `ready` event and send a `: ping` comment every 25 s. Clients reconnect when a stream ends and fetch what they missed with `after=`. Events are kept in memory, which is fine while the API runs as a single instance.
 - **nginx:** the API sends `X-Accel-Buffering: no`, so events aren't buffered. Idle streams stay open thanks to the pings, as long as `proxy_read_timeout` is above 25 s (the default is 60 s). With HTTP/1.1 to the upstream (`proxy_http_version 1.1;` and `proxy_set_header Connection "";`), nginx can also reuse connections. Serve the site to browsers over HTTP/2 (`http2 on;`): over HTTP/1.1 a browser opens at most 6 connections per site, and every open tab holds up to two streams (the user's notifications and the open lobby), so a few tabs would stall all other requests.
+
+### AI rules
+
+- **Provider:** `internal/ai` is a facade (`ai.Provider`); `internal/ai/openrouter` implements it for [OpenRouter](https://openrouter.ai) with `OPENROUTER_API_KEY`. Without a key the chat answers `503 ai_unavailable`. The model is `AI_MODEL` (default `openai/gpt-4.1-mini`; cheaper ones are listed in `.env.example`).
+- **Prompt:** a system prompt filled from the user's row (username, name, admin or not, member since; never the email or phone, as the text goes to a third party), then the session's last `AI_HISTORY_MESSAGES` messages (default 20), then the question. Replies are capped at `AI_MAX_TOKENS` (default 800).
+- **Sessions:** a session is a login token. Its questions and answers are kept in `ai_messages`, and what it spent in one `ai_session_costs` row (requests, tokens and `cost_usd`, as OpenRouter reports it), created on the first question and updated on each one. Both keep the token's id (a hash) without a foreign key, so costs stay after logout.
+- **Limits:** every logged-in user can ask, `AI_RATE_LIMIT_PER_MINUTE` times a minute (default 10). Non-admins can spend `AI_MAX_COST_PER_USER_USD` over all their sessions (default 0.5; 0 = no cap), then get `403 ai_budget_exceeded`; admins have no cap (`limit_usd: null`). The check runs before each question, so the last one can go slightly over.
+- **Waiting:** a reply can take up to `AI_TIMEOUT` (default 45 s; then `504 ai_timeout`). The handler extends its own write deadline past `HTTP_WRITE_TIMEOUT`, but nginx's `proxy_read_timeout` (default 60 s) must stay above `AI_TIMEOUT`. A user who gives up waiting still pays: the call continues, its cost is counted, and the unseen answer is not added to the history.
+- **Errors:** `ai_timeout` (504), `ai_rejected` (422, e.g. moderated or too long), `ai_busy` (503, provider rate limit) and `ai_unavailable` (503: bad key, no credits, provider down). Details are logged, not returned.
 
 ### Auth rules
 
@@ -189,6 +200,8 @@ internal/comment/        comments on posts
 internal/rating/         1-5 ratings of posts and comments, aggregates
 internal/kv/             key/value site content (generals table)
 internal/lobby/          lobbies, members, messages, SSE hub
+internal/ai/             AI facade (Provider), chat history, session costs, /ai endpoints
+internal/ai/openrouter/  OpenRouter provider
 internal/httpx/          JSON error format and binding helpers
 internal/ratelimit/      per-IP limiter
 internal/testutil/       throwaway-schema Postgres for integration tests

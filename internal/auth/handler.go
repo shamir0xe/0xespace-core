@@ -147,6 +147,10 @@ func (h *Handler) resetPassword(c *gin.Context) {
 
 // RequireAuth authenticates "Authorization: Bearer <token>" and stores the user
 // on the context (see user.Current).
+// TokenID is the id of the request's login session (a hash of its bearer
+// token), or "" when the request wasn't authenticated.
+func TokenID(c *gin.Context) string { return c.GetString(tokenIDKey) }
+
 func (h *Handler) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		scheme, token, ok := strings.Cut(c.GetHeader("Authorization"), " ")

@@ -23,6 +23,7 @@ type Config struct {
 	Auth  Auth
 	Blog  Blog
 	Lobby Lobby
+	AI    AI
 }
 
 type HTTP struct {
@@ -109,6 +110,24 @@ type Lobby struct {
 	MessageRateLimitPerMinute int `env:"LOBBY_MESSAGE_RATE_LIMIT_PER_MINUTE" envDefault:"30"`
 }
 
+// AI configures the "ai" command's provider. Without OPENROUTER_API_KEY the
+// chat endpoint answers 503.
+type AI struct {
+	// Provider is the backend that answers; only "openrouter" for now.
+	Provider          string `env:"AI_PROVIDER" envDefault:"openrouter"`
+	OpenRouterAPIKey  string `env:"OPENROUTER_API_KEY"`
+	OpenRouterBaseURL string `env:"OPENROUTER_BASE_URL" envDefault:"https://openrouter.ai/api/v1"`
+	// Model is an OpenRouter model id; see .env.example for cheaper ones.
+	Model     string        `env:"AI_MODEL" envDefault:"openai/gpt-4.1-mini"`
+	Timeout   time.Duration `env:"AI_TIMEOUT" envDefault:"45s"`
+	MaxTokens int           `env:"AI_MAX_TOKENS" envDefault:"800"`
+	// HistoryMessages is how many earlier messages of the session are sent along.
+	HistoryMessages int `env:"AI_HISTORY_MESSAGES" envDefault:"20"`
+	// MaxCostPerUserUSD caps a non-admin user's spending over all sessions; 0 = no cap.
+	MaxCostPerUserUSD  float64 `env:"AI_MAX_COST_PER_USER_USD" envDefault:"0.5"`
+	RateLimitPerMinute int     `env:"AI_RATE_LIMIT_PER_MINUTE" envDefault:"10"`
+}
+
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -143,6 +162,15 @@ func (c Config) validate() error {
 	}
 	if c.Auth.CodeMaxAttempts < 1 || c.Auth.CodeMaxPerHour < 1 || c.Auth.RateLimitPerMinute < 1 || c.Blog.CommentRateLimitPerMinute < 1 {
 		return fmt.Errorf("AUTH_CODE_MAX_ATTEMPTS, AUTH_CODE_MAX_PER_HOUR, AUTH_RATE_LIMIT_PER_MINUTE and COMMENT_RATE_LIMIT_PER_MINUTE must be positive")
+	}
+	if c.AI.Provider != "openrouter" {
+		return fmt.Errorf("AI_PROVIDER must be \"openrouter\", got %q", c.AI.Provider)
+	}
+	if c.AI.Timeout <= 0 || c.AI.MaxTokens < 1 || c.AI.RateLimitPerMinute < 1 {
+		return fmt.Errorf("AI_TIMEOUT, AI_MAX_TOKENS and AI_RATE_LIMIT_PER_MINUTE must be positive")
+	}
+	if c.AI.HistoryMessages < 0 || c.AI.MaxCostPerUserUSD < 0 {
+		return fmt.Errorf("AI_HISTORY_MESSAGES and AI_MAX_COST_PER_USER_USD can't be negative")
 	}
 	if c.IsProduction() && c.Mail.Driver == "log" {
 		return fmt.Errorf("MAIL_DRIVER=log is not allowed in production")

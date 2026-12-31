@@ -54,6 +54,12 @@ func newTestRouter(t *testing.T, rateLimit int) (*gin.Engine, *captureMailer) {
 
 func newTestEnv(t *testing.T, rateLimit, commentLimit int) (*gin.Engine, *captureMailer, *gorm.DB) {
 	t.Helper()
+	return newTestEnvWith(t, rateLimit, commentLimit, nil)
+}
+
+// newTestEnvWith lets a test change the dependencies (e.g. a fake AI) before the router is built.
+func newTestEnvWith(t *testing.T, rateLimit, commentLimit int, change func(*Deps)) (*gin.Engine, *captureMailer, *gorm.DB) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	m := &captureMailer{}
 	cfg := config.Config{
@@ -65,14 +71,22 @@ func newTestEnv(t *testing.T, rateLimit, commentLimit int) (*gin.Engine, *captur
 		},
 		Blog:  config.Blog{CommentRateLimitPerMinute: commentLimit},
 		Lobby: config.Lobby{MessageRateLimitPerMinute: 1000},
+		AI: config.AI{
+			Provider: "openrouter", Model: "openai/gpt-4.1-mini", Timeout: 5 * time.Second, MaxTokens: 800,
+			HistoryMessages: 20, MaxCostPerUserUSD: 0.5, RateLimitPerMinute: 1000,
+		},
 	}
 	db := testutil.DB(t)
-	r, err := NewRouter(Deps{
+	deps := Deps{
 		Config: cfg,
 		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		DB:     db,
 		Mailer: m,
-	})
+	}
+	if change != nil {
+		change(&deps)
+	}
+	r, err := NewRouter(deps)
 	if err != nil {
 		t.Fatal(err)
 	}
