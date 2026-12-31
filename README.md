@@ -215,7 +215,7 @@ internal/ai/             AI facade (Provider), chat history, session costs, /ai 
 internal/ai/openrouter/  OpenRouter provider
 internal/flashcard/      translator, per-user cards, Anki SM-2 scheduler, /translate and /flashcards endpoints
 internal/httpx/          JSON error format and binding helpers
-internal/ratelimit/      per-IP limiter
+internal/ratelimit/      in-memory rate limiter, per IP or per user
 internal/testutil/       throwaway-schema Postgres for integration tests
 internal/cli/            cobra commands (serve, migrate, mail, ...)
 internal/config/         env-based configuration
