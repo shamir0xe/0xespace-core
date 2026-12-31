@@ -58,6 +58,27 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+func TestJSONMode(t *testing.T) {
+	var got map[string]any
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = w.Write([]byte(`{"choices": [{"message": {"content": "{}"}}]}`))
+	})
+	if _, err := c.Complete(context.Background(), ai.Request{Model: "m", JSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	if rf, _ := got["response_format"].(map[string]any); rf["type"] != "json_object" {
+		t.Fatalf("response_format = %v", got["response_format"])
+	}
+	got = nil
+	if _, err := c.Complete(context.Background(), ai.Request{Model: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["response_format"]; ok {
+		t.Fatal("plain requests send no response_format")
+	}
+}
+
 func TestErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

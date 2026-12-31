@@ -16,6 +16,7 @@ import (
 	"github.com/shamir0xe/0xespace-core/internal/auth"
 	"github.com/shamir0xe/0xespace-core/internal/comment"
 	"github.com/shamir0xe/0xespace-core/internal/config"
+	"github.com/shamir0xe/0xespace-core/internal/flashcard"
 	"github.com/shamir0xe/0xespace-core/internal/httpx"
 	"github.com/shamir0xe/0xespace-core/internal/kv"
 	"github.com/shamir0xe/0xespace-core/internal/lobby"
@@ -122,13 +123,17 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	}
 	aiLimit := ratelimit.PerMinute(d.Config.AI.RateLimitPerMinute).
 		MiddlewareBy(func(c *gin.Context) string { return user.Current(c).ID })
-	ai.NewHandler(d.DB, provider, auth.TokenID, ai.Options{
+	aiOpts := ai.Options{
 		Model:             d.Config.AI.Model,
 		MaxTokens:         d.Config.AI.MaxTokens,
 		HistoryMessages:   d.Config.AI.HistoryMessages,
 		MaxCostPerUserUSD: d.Config.AI.MaxCostPerUserUSD,
 		Timeout:           d.Config.AI.Timeout,
-	}).Register(v1, ai.Middlewares{Auth: requireAuth, ChatLimit: aiLimit})
+	}
+	aiSvc := ai.NewService(d.DB, provider, aiOpts)
+	ai.NewHandler(d.DB, aiSvc, auth.TokenID, aiOpts).Register(v1, ai.Middlewares{Auth: requireAuth, ChatLimit: aiLimit})
+	flashcard.NewHandler(d.DB, aiSvc, auth.TokenID, d.Config.Cards.NewPerDay).
+		Register(v1, flashcard.Middlewares{Auth: requireAuth, AILimit: aiLimit})
 
 	return r, nil
 }

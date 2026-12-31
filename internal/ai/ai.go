@@ -23,6 +23,8 @@ type Request struct {
 	Model     string
 	Messages  []Message
 	MaxTokens int
+	// JSON asks for a single JSON object as the answer (the prompt must describe it).
+	JSON bool
 }
 
 type Usage struct {

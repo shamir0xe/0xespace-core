@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -29,18 +28,16 @@ type Options struct {
 }
 
 type Handler struct {
-	db       *gorm.DB
-	repo     *Repository
-	provider Provider
-	tokenID  func(*gin.Context) string
-	opts     Options
-	now      func() time.Time
+	svc     *Service
+	repo    *Repository
+	tokenID func(*gin.Context) string
+	opts    Options
+	now     func() time.Time
 }
 
-// NewHandler serves the AI routes. provider may be nil when none is configured:
-// the chat then answers 503. tokenID returns the request's login session.
-func NewHandler(db *gorm.DB, provider Provider, tokenID func(*gin.Context) string, opts Options) *Handler {
-	return &Handler{db: db, repo: NewRepository(db), provider: provider, tokenID: tokenID, opts: opts, now: time.Now}
+// NewHandler serves the chat routes on svc. tokenID returns the request's login session.
+func NewHandler(db *gorm.DB, svc *Service, tokenID func(*gin.Context) string, opts Options) *Handler {
+	return &Handler{svc: svc, repo: NewRepository(db), tokenID: tokenID, opts: opts, now: time.Now}
 }
 
 type Middlewares struct {
@@ -53,54 +50,8 @@ func (h *Handler) Register(rg *gin.RouterGroup, mw Middlewares) {
 	rg.GET("/ai/usage", mw.Auth, h.usage)
 }
 
-type sessionJSON struct {
-	Requests         int     `json:"requests"`
-	PromptTokens     int64   `json:"prompt_tokens"`
-	CompletionTokens int64   `json:"completion_tokens"`
-	CostUSD          float64 `json:"cost_usd"`
-}
-
-type usageJSON struct {
-	Session      sessionJSON `json:"session"`
-	TotalCostUSD float64     `json:"total_cost_usd"`
-	// LimitUSD is the user's cap over all sessions; null means no cap (admins).
-	LimitUSD *float64 `json:"limit_usd"`
-}
-
-func (h *Handler) usageOf(ctx context.Context, u *user.User, s *SessionCost) (usageJSON, error) {
-	total, err := h.repo.TotalCost(ctx, u.ID)
-	if err != nil {
-		return usageJSON{}, err
-	}
-	out := usageJSON{
-		Session: sessionJSON{
-			Requests: s.Requests, PromptTokens: s.PromptTokens, CompletionTokens: s.CompletionTokens, CostUSD: s.CostUSD,
-		},
-		TotalCostUSD: total,
-	}
-	if limit := h.limitFor(u); limit > 0 {
-		out.LimitUSD = &limit
-	}
-	return out, nil
-}
-
-// limitFor is the user's spending cap; 0 means none. Admins have none.
-func (h *Handler) limitFor(u *user.User) float64 {
-	if u.IsAdmin {
-		return 0
-	}
-	return h.opts.MaxCostPerUserUSD
-}
-
 func (h *Handler) usage(c *gin.Context) {
-	ctx := c.Request.Context()
-	u := user.Current(c)
-	s, err := h.repo.Session(ctx, h.tokenID(c))
-	if err != nil {
-		httpx.Abort(c, err)
-		return
-	}
-	out, err := h.usageOf(ctx, u, s)
+	out, err := h.svc.SessionUsage(c.Request.Context(), user.Current(c), h.tokenID(c))
 	if err != nil {
 		httpx.Abort(c, err)
 		return
@@ -121,25 +72,13 @@ func (h *Handler) chat(c *gin.Context) {
 			"message must be 1 to 2000 characters"))
 		return
 	}
-	if h.provider == nil {
-		httpx.Abort(c, httpx.NewError(http.StatusServiceUnavailable, "ai_unavailable", "the AI is not configured"))
-		return
-	}
 	ctx := c.Request.Context()
 	u := user.Current(c)
 	tokenID := h.tokenID(c)
-
-	if limit := h.limitFor(u); limit > 0 {
-		total, err := h.repo.TotalCost(ctx, u.ID)
-		if err != nil {
-			httpx.Abort(c, err)
-			return
-		}
-		if total >= limit {
-			httpx.Abort(c, httpx.NewError(http.StatusForbidden, "ai_budget_exceeded",
-				"you have used up your AI budget"))
-			return
-		}
+	// Fail fast, before reading the history.
+	if err := h.svc.Ready(ctx, u); err != nil {
+		httpx.Abort(c, ToHTTP(err))
+		return
 	}
 	history, err := h.repo.History(ctx, tokenID, h.opts.HistoryMessages)
 	if err != nil {
@@ -147,64 +86,43 @@ func (h *Handler) chat(c *gin.Context) {
 		return
 	}
 
-	// Models can take longer than the server's write timeout.
-	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(h.opts.Timeout + 10*time.Second))
-	// The call isn't tied to the request: if the user gives up waiting, the
-	// provider still charges, so the answer still has to be paid for and counted.
-	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.opts.Timeout)
-	defer cancel()
-	comp, err := h.provider.Complete(callCtx, Request{
-		Model:     h.opts.Model,
-		Messages:  Conversation(SystemPrompt(u, h.now()), history, question),
-		MaxTokens: h.opts.MaxTokens,
+	h.svc.KeepOpen(c)
+	comp, session, err := h.svc.Complete(ctx, u, tokenID, Request{
+		Messages: Conversation(SystemPrompt(u, h.now()), history, question),
 	})
 	if err != nil {
 		_ = c.Error(err)
-		httpx.Abort(c, toHTTP(err))
+		httpx.Abort(c, ToHTTP(err))
 		return
 	}
-
-	model := comp.Model
-	if model == "" {
-		model = h.opts.Model
-	}
 	// Only a question whose answer was delivered becomes history.
-	delivered := ctx.Err() == nil
-	now := h.now().UTC()
-	var session *SessionCost
-	err = h.db.Transaction(func(tx *gorm.DB) error {
-		repo := h.repo.WithTx(tx)
-		var err error
-		if session, err = repo.AddCost(callCtx, u.ID, tokenID, model, comp.Usage, now); err != nil {
-			return err
-		}
-		if delivered {
-			return repo.AddExchange(callCtx, u.ID, tokenID, question, comp.Content, now)
-		}
-		return nil
-	})
-	if err != nil {
+	if ctx.Err() != nil {
+		return
+	}
+	if err := h.repo.AddExchange(ctx, u.ID, tokenID, question, comp.Content, h.now().UTC()); err != nil {
 		httpx.Abort(c, err)
 		return
 	}
-	if !delivered {
-		return
-	}
-	out, err := h.usageOf(ctx, u, session)
+	out, err := h.svc.Usage(ctx, u, session)
 	if err != nil {
 		httpx.Abort(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"reply":    comp.Content,
-		"model":    model,
+		"model":    comp.Model,
 		"cost_usd": comp.Usage.CostUSD,
 		"usage":    out,
 	})
 }
 
-func toHTTP(err error) error {
+// ToHTTP maps the AI's errors to API errors; others pass through.
+func ToHTTP(err error) error {
 	switch {
+	case errors.Is(err, ErrNotConfigured):
+		return httpx.NewError(http.StatusServiceUnavailable, "ai_unavailable", ErrNotConfigured.Error())
+	case errors.Is(err, ErrBudgetExceeded):
+		return httpx.NewError(http.StatusForbidden, "ai_budget_exceeded", ErrBudgetExceeded.Error())
 	case errors.Is(err, ErrTimeout):
 		return httpx.NewError(http.StatusGatewayTimeout, "ai_timeout", ErrTimeout.Error())
 	case errors.Is(err, ErrRejected):

@@ -22,6 +22,8 @@ type fakeAI struct {
 	err     error
 	started chan struct{} // closed when a request arrives, if set
 	release chan struct{} // the answer waits for it, if set
+	// reply makes the answer's content, if set; otherwise "answer N".
+	reply func(n int, req ai.Request) string
 }
 
 func (f *fakeAI) Complete(ctx context.Context, req ai.Request) (*ai.Completion, error) {
@@ -38,10 +40,20 @@ func (f *fakeAI) Complete(ctx context.Context, req ai.Request) (*ai.Completion, 
 	if err != nil {
 		return nil, err
 	}
+	content := fmt.Sprintf("answer %d", n)
+	if f.reply != nil {
+		content = f.reply(n, req)
+	}
 	return &ai.Completion{
-		Content: fmt.Sprintf("answer %d", n), Model: "test/model",
+		Content: content, Model: "test/model",
 		Usage: ai.Usage{PromptTokens: 10, CompletionTokens: 5, CostUSD: cost},
 	}, nil
+}
+
+func (f *fakeAI) calls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.reqs)
 }
 
 func (f *fakeAI) last(t *testing.T) ai.Request {

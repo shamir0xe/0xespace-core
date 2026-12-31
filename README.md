@@ -99,6 +99,11 @@ All endpoints take and return JSON. Authenticated endpoints need `Authorization:
 | POST | `/api/v1/lobbies/:name/read` | member | `message_id?` | `204` (marks read up to it, or everything) |
 | GET  | `/api/v1/lobbies/:name/events` | optional | – | SSE stream of the lobby: `message`, `closed` |
 | POST | `/api/v1/ai/chat` | user | `message` (≤ 2000 chars) | `200` `{reply, model, cost_usd, usage}`; see below |
+| POST | `/api/v1/translate` | user | `text` (≤ 200 chars), `from?` (default `en`), `to?` (default `fa`), `save?` (default true) | `200` `{card, translation, saved, existing, cost_usd, usage}`; see below |
+| GET  | `/api/v1/flashcards?page=&page_size=` | user | – | `200` page of the user's cards, newest first |
+| GET  | `/api/v1/flashcards/next` | user | – | `200` `{card, previews: {again, hard, good, easy} (seconds), counts: {new, learning, review}}`; `card` is null when nothing is due |
+| POST | `/api/v1/flashcards/:id/review` | owner | `rating` (1 again … 4 easy) | `200` like `/next`, plus `reviewed` (the answered card) |
+| DELETE | `/api/v1/flashcards?term=` | user | – | `200` `{deleted}` (the user's cards with that term, any language) |
 | GET  | `/api/v1/ai/usage` | user | – | `200` `{session: {requests, prompt_tokens, completion_tokens, cost_usd}, total_cost_usd, limit_usd}` |
 
 "optional" auth means a token is used when sent (e.g. for `my_rating`); an invalid one is still rejected with `401`. Lists use `{"items": [...], "page", "page_size", "total"}` (`page_size` ≤ 100). Request bodies are capped at 1 MB.
@@ -131,6 +136,12 @@ A session is `{"token": "...", "token_type": "Bearer", "user": {...}}`. Errors a
 - **Limits:** every logged-in user can ask, `AI_RATE_LIMIT_PER_MINUTE` times a minute (default 10). Non-admins can spend `AI_MAX_COST_PER_USER_USD` over all their sessions (default 0.5; 0 = no cap), then get `403 ai_budget_exceeded`; admins have no cap (`limit_usd: null`). The check runs before each question, so the last one can go slightly over.
 - **Waiting:** a reply can take up to `AI_TIMEOUT` (default 45 s; then `504 ai_timeout`). The handler extends its own write deadline past `HTTP_WRITE_TIMEOUT`, but nginx's `proxy_read_timeout` (default 60 s) must stay above `AI_TIMEOUT`. A user who gives up waiting still pays: the call continues, its cost is counted, and the unseen answer is not added to the history.
 - **Errors:** `ai_timeout` (504), `ai_rejected` (422, e.g. moderated or too long), `ai_busy` (503, provider rate limit) and `ai_unavailable` (503: bad key, no credits, provider down). Details are logged, not returned.
+
+### Flash card rules
+
+- **Cards are private:** each belongs to the user who made it. Every query is scoped to its owner, and another user's card answers `404`.
+- **Translating:** languages are codes or names (`en`, `English`, `fa`, `Persian`, `Farsi`, `de`, `Deutsch`, …; other names go to the AI as written). The card is always for the side that isn't Persian, explained in Persian; when neither side is Persian, it's for the `to` language (the one being learned). The AI (the same `ai.Service`, so the same per-session cost rows, budget and rate limit as the chat) answers in JSON: term, translation, grammar (article and plural for German nouns), IPA, a "sounds like" respelling, the meaning in Persian, usage phrases, synonyms, antonyms, a tip and examples with Persian translations. An invalid answer is retried once, then `502 ai_bad_answer`. A word the user already has (by term, or by the text it was translated from) is returned without calling the AI, for free. `save: false` translates without making a card.
+- **Studying** follows Anki's SM-2 with its default options: learning steps 1 m and 10 m, graduating interval 1 day, easy interval 4 days, starting ease 250 % (Again −20, Hard −15, Easy +15 points; at least 130 %), Hard ×1.2, Easy bonus ×1.3, lapses relearn in 10 m and restart at 1 day. `/next` serves due learning cards, then today's reviews, then new cards (`FLASHCARD_NEW_PER_DAY` a day, default 20; days are UTC), then learning cards due within 20 minutes. Every answer is logged in `flashcard_reviews`.
 
 ### Auth rules
 
@@ -202,6 +213,7 @@ internal/kv/             key/value site content (generals table)
 internal/lobby/          lobbies, members, messages, SSE hub
 internal/ai/             AI facade (Provider), chat history, session costs, /ai endpoints
 internal/ai/openrouter/  OpenRouter provider
+internal/flashcard/      translator, per-user cards, Anki SM-2 scheduler, /translate and /flashcards endpoints
 internal/httpx/          JSON error format and binding helpers
 internal/ratelimit/      per-IP limiter
 internal/testutil/       throwaway-schema Postgres for integration tests

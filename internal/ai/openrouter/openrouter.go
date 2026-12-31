@@ -40,10 +40,15 @@ func New(apiKey, baseURL string, timeout time.Duration) *Client {
 	}
 }
 
+type responseFormat struct {
+	Type string `json:"type"`
+}
+
 type chatRequest struct {
-	Model     string       `json:"model"`
-	Messages  []ai.Message `json:"messages"`
-	MaxTokens int          `json:"max_tokens,omitempty"`
+	Model          string          `json:"model"`
+	Messages       []ai.Message    `json:"messages"`
+	MaxTokens      int             `json:"max_tokens,omitempty"`
+	ResponseFormat *responseFormat `json:"response_format,omitempty"`
 }
 
 type apiError struct {
@@ -69,7 +74,11 @@ type chatResponse struct {
 }
 
 func (c *Client) Complete(ctx context.Context, req ai.Request) (*ai.Completion, error) {
-	body, err := json.Marshal(chatRequest{Model: req.Model, Messages: req.Messages, MaxTokens: req.MaxTokens})
+	cr := chatRequest{Model: req.Model, Messages: req.Messages, MaxTokens: req.MaxTokens}
+	if req.JSON {
+		cr.ResponseFormat = &responseFormat{Type: "json_object"}
+	}
+	body, err := json.Marshal(cr)
 	if err != nil {
 		return nil, err
 	}

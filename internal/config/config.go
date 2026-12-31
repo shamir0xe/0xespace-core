@@ -24,6 +24,7 @@ type Config struct {
 	Blog  Blog
 	Lobby Lobby
 	AI    AI
+	Cards Cards
 }
 
 type HTTP struct {
@@ -128,6 +129,11 @@ type AI struct {
 	RateLimitPerMinute int     `env:"AI_RATE_LIMIT_PER_MINUTE" envDefault:"10"`
 }
 
+type Cards struct {
+	// NewPerDay is how many new flash cards a user studies a day, as in Anki.
+	NewPerDay int `env:"FLASHCARD_NEW_PER_DAY" envDefault:"20"`
+}
+
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -168,6 +174,9 @@ func (c Config) validate() error {
 	}
 	if c.AI.Timeout <= 0 || c.AI.MaxTokens < 1 || c.AI.RateLimitPerMinute < 1 {
 		return fmt.Errorf("AI_TIMEOUT, AI_MAX_TOKENS and AI_RATE_LIMIT_PER_MINUTE must be positive")
+	}
+	if c.Cards.NewPerDay < 0 {
+		return fmt.Errorf("FLASHCARD_NEW_PER_DAY can't be negative")
 	}
 	if c.AI.HistoryMessages < 0 || c.AI.MaxCostPerUserUSD < 0 {
 		return fmt.Errorf("AI_HISTORY_MESSAGES and AI_MAX_COST_PER_USER_USD can't be negative")

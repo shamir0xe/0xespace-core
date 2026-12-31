@@ -75,6 +75,7 @@ func newTestEnvWith(t *testing.T, rateLimit, commentLimit int, change func(*Deps
 			Provider: "openrouter", Model: "openai/gpt-4.1-mini", Timeout: 5 * time.Second, MaxTokens: 800,
 			HistoryMessages: 20, MaxCostPerUserUSD: 0.5, RateLimitPerMinute: 1000,
 		},
+		Cards: config.Cards{NewPerDay: 20},
 	}
 	db := testutil.DB(t)
 	deps := Deps{
