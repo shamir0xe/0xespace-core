@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/shamir0xe/0xespace-core/internal/ai"
 	"github.com/shamir0xe/0xespace-core/internal/config"
@@ -172,6 +173,16 @@ func next(t *testing.T, r http.Handler, token string) map[string]any {
 	return expect(t, do(t, r, http.MethodGet, "/api/v1/flashcards/next", nil, token), 200, "next").Body
 }
 
+// wantUpcoming checks the reviews scheduled for after today; nextAt is "" for none.
+func wantUpcoming(t *testing.T, body map[string]any, n int, nextAt string) {
+	t.Helper()
+	up, _ := body["upcoming"].(map[string]any)
+	at, _ := up["next_at"].(string)
+	if up["count"] != float64(n) || at != nextAt {
+		t.Fatalf("upcoming: got %v, want %d at %q", body["upcoming"], n, nextAt)
+	}
+}
+
 func rate(t *testing.T, r http.Handler, token, id string, rating int) response {
 	t.Helper()
 	return do(t, r, http.MethodPost, "/api/v1/flashcards/"+id+"/review", map[string]int{"rating": rating}, token)
@@ -189,7 +200,13 @@ func TestFlashcardStudyFollowsAnkiAndStaysPrivate(t *testing.T) {
 	expect(t, translate(t, r, alice, map[string]any{"text": "amenity"}), 200, "first card")
 	expect(t, translate(t, r, alice, map[string]any{"text": "vivid"}), 200, "second card")
 
+	// The start of the (UTC) day, some days from now.
+	inDays := func(d int) string {
+		return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, d).Format(time.RFC3339)
+	}
+
 	n := next(t, r, alice)
+	wantUpcoming(t, n, 0, "")
 	if termOf(n) != "amenity" {
 		t.Fatalf("new cards come oldest first: %v", n)
 	}
@@ -226,6 +243,7 @@ func TestFlashcardStudyFollowsAnkiAndStaysPrivate(t *testing.T) {
 	if rv := res.Body["reviewed"].(map[string]any); rv["state"] != "review" || rv["interval_days"] != float64(4) {
 		t.Fatalf("after Easy: %v", rv)
 	}
+	wantUpcoming(t, res.Body, 1, inDays(4))
 	if termOf(res.Body) != "amenity" || res.Body["previews"].(map[string]any)["good"] != float64(86400) {
 		t.Fatalf("amenity again, Good now graduates it: %v", res.Body)
 	}
@@ -237,6 +255,17 @@ func TestFlashcardStudyFollowsAnkiAndStaysPrivate(t *testing.T) {
 	if c := res.Body["counts"].(map[string]any); c["new"] != float64(0) || c["learning"] != float64(0) || c["review"] != float64(0) {
 		t.Fatalf("counts when done: %v", c)
 	}
+	wantUpcoming(t, res.Body, 2, inDays(1))
+	wantUpcoming(t, next(t, r, bob), 0, "")
+	// Once a card's day comes, it moves from upcoming to review.
+	if err := db.Exec("UPDATE flashcards SET due_at = ? WHERE id = ?", time.Now().UTC(), amenity).Error; err != nil {
+		t.Fatal(err)
+	}
+	n = next(t, r, alice)
+	if c := n["counts"].(map[string]any); c["review"] != float64(1) || termOf(n) != "amenity" {
+		t.Fatalf("a due review is counted and served: %v", n)
+	}
+	wantUpcoming(t, n, 1, inDays(4))
 	if n := count(t, db, "flashcard_reviews", "user_id = (SELECT id FROM users WHERE username = 'alice.cooper')"); n != 3 {
 		t.Fatalf("every answer is logged, got %d", n)
 	}

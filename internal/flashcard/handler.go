@@ -283,14 +283,19 @@ func (h *Handler) previewsJSON(card *Card, now time.Time) gin.H {
 	}
 }
 
-// nextJSON is the card to study now with its buttons' previews, and what's left.
+// nextJSON is the card to study now with its buttons' previews, what's left and what's scheduled for later.
 func (h *Handler) nextJSON(c *gin.Context) (gin.H, error) {
 	now := h.now().UTC()
-	card, counts, err := h.repo.Next(c.Request.Context(), user.Current(c).ID, h.queue, now)
+	ctx, userID := c.Request.Context(), user.Current(c).ID
+	card, counts, err := h.repo.Next(ctx, userID, h.queue, now)
 	if err != nil {
 		return nil, err
 	}
-	out := gin.H{"card": nil, "previews": nil, "counts": counts}
+	upcoming, err := h.repo.Upcoming(ctx, userID, now)
+	if err != nil {
+		return nil, err
+	}
+	out := gin.H{"card": nil, "previews": nil, "counts": counts, "upcoming": upcoming}
 	if card != nil {
 		out["card"], out["previews"] = toJSON(card), h.previewsJSON(card, now)
 	}

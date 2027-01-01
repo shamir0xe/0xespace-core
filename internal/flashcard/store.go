@@ -154,6 +154,13 @@ type Counts struct {
 	Review   int64 `json:"review"`
 }
 
+// Upcoming are the reviews scheduled for after today, which Counts leave out.
+type Upcoming struct {
+	Count int64 `json:"count"`
+	// NextAt is when the first of them can be studied: the start of its day.
+	NextAt *time.Time `json:"next_at"`
+}
+
 // dayStart is the start of now's day; the day is UTC.
 func dayStart(now time.Time) time.Time { return now.UTC().Truncate(day) }
 
@@ -163,6 +170,24 @@ func (r *Repository) newLeft(ctx context.Context, userID string, q Queue, now ti
 		Where("user_id = ? AND prev_state = ? AND reviewed_at >= ?", userID, StateNew, dayStart(now)).
 		Count(&seen).Error
 	return max(0, int64(q.NewPerDay)-seen), err
+}
+
+// Upcoming counts the reviews that Next doesn't serve yet.
+func (r *Repository) Upcoming(ctx context.Context, userID string, now time.Time) (Upcoming, error) {
+	var row struct {
+		Count int64
+		DueAt *time.Time
+	}
+	err := r.db.WithContext(ctx).Model(&Card{}).
+		Select("count(*) AS count, min(due_at) AS due_at").
+		Where("user_id = ? AND state = ? AND due_at >= ?", userID, StateReview, dayStart(now).Add(day)).
+		Scan(&row).Error
+	up := Upcoming{Count: row.Count}
+	if row.DueAt != nil {
+		at := dayStart(*row.DueAt)
+		up.NextAt = &at
+	}
+	return up, err
 }
 
 // Next is the card to study now (nil when there's none) and what's left.
